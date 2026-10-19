@@ -61,7 +61,7 @@ public class ModPack
 [SuppressMessage("ReSharper", "InconsistentNaming")]
 public class ModLoader : BaseUnityPlugin
 {
-    public const string ModVersion = "1.1.6";
+    public const string ModVersion = "1.1.7";
 
     public static readonly Dictionary<string, Dictionary<string, string>> AllLuaFiles = new();
     public static event Action<string>? OnLoadMod;
@@ -1375,12 +1375,15 @@ public class ModLoader : BaseUnityPlugin
 
     private static void AddBlueprintCardData(GraphicsManager instance)
     {
+        if (WaitForAddBlueprintCard.Count == 0) Debug.LogError("[AddBlueprintCardData]WaitForAddBlueprintCard is Empty");
         foreach (var tuple in WaitForAddBlueprintCard)
             try
             {
+                var find = false;
                 foreach (var group in instance.BlueprintModelsPopup.BlueprintTabs)
                     if (group.name == tuple.Item1)
                     {
+                        find = true;
                         group.ShopSortingList.Add(tuple.Item3);
                         group.IncludedCards.Add(tuple.Item3);
                         foreach (var sub_group in group.SubGroups)
@@ -1393,6 +1396,11 @@ public class ModLoader : BaseUnityPlugin
 
                         break;
                     }
+
+                if (!find)
+                {
+                    Debug.LogError($"[AddBlueprintCardData]Cannot find for {tuple.Item3}<{tuple.Item1}.{tuple.Item2}>");
+                }
             }
             catch (Exception ex)
             {
@@ -1761,6 +1769,7 @@ public class ModLoader : BaseUnityPlugin
 
         try
         {
+            Debug.LogWarning("UniqueIDScriptableClearDictPrefix Begin");
             // if (HasEncounterType)
             // {
             //     TestCardAdd.AddTestCard();

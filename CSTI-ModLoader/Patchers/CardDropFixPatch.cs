@@ -19,7 +19,7 @@ public static class CardDropFixPatch
                 return;
             }
 
-            dropCollection.DroppedCards = droppedCards.Where(drop => drop.DroppedCard).ToArray();
+            // dropCollection.DroppedCards = droppedCards.Where(drop => drop.DroppedCard).ToArray();
         }
     }
 }

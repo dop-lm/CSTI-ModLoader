@@ -98,9 +98,8 @@
             <HintPath>..\packages\BepInEx.AssemblyPublicizer.MSBuild.0.5.0-beta.1\lib\net472\AsmResolver.PE.File.dll</HintPath>
             <Private>False</Private>
         </Reference>
-        <Reference Include="Assembly-CSharp" Publicize="true">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Assembly-CSharp.dll</HintPath>
-            <Private>False</Private>
+        <Reference Include="Assembly-CSharp">
+          <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Assembly-CSharp-publicized.dll</HintPath>
         </Reference>
         <Reference Include="BepInEx">
             <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\BepInEx\core\BepInEx.dll</HintPath>

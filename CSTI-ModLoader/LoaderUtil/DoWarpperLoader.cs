@@ -174,6 +174,7 @@ public static class DoWarpperLoader
             {
                 ProcessingScriptableObjectPack = WaitForWarpperEditorGuidDict[key];
                 WaitForWarpperEditorGuidDict.Remove(key);
+                Debug.Log($"Wrap GuidObject:{ProcessingScriptableObjectPack.CardPath}.{ProcessingScriptableObjectPack.CardDirOrGuid}<{ProcessingScriptableObjectPack.CardPath}>");
 
                 var json = ProcessingScriptableObjectPack.CardData;
                 if (json == null) continue;
@@ -296,9 +297,9 @@ public static class DoWarpperLoader
                         foreach (var pair in dict)
                         {
                             var mode = pair.Value as Gamemode;
-                            Array.Resize(ref mode.PlayableCharacters,
-                                mode.PlayableCharacters.Length + 1);
-                            mode.PlayableCharacters[mode.PlayableCharacters.Length - 1] =
+                            Array.Resize(ref mode.FatesCharacters,
+                                mode.FatesCharacters.Length + 1);
+                            mode.FatesCharacters[mode.FatesCharacters.Length - 1] =
                                 character;
                         }
                     }

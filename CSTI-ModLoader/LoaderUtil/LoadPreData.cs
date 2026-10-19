@@ -21,6 +21,7 @@ public static class LoadPreData
             {
                 task.Wait();
                 var (uniqueObjs, modName) = task.Result;
+                Debug.LogWarning($"[LoadFromPreLoadData]Loaded Data: {modName}");
                 foreach (var (dat, pat, type) in uniqueObjs)
                 {
                     var CardName = Path.GetFileNameWithoutExtension(pat);
@@ -45,16 +46,7 @@ public static class LoadPreData
                         }
 
                         var card = ScriptableUtil.CreateInstance(type) as UniqueIDScriptable;
-                        
-                        // JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(card), card);
-                        // if (card is IModLoaderJsonObj modLoaderJsonObj)
-                        // {
-                        //     modLoaderJsonObj.CreateByJson(CardData);
-                        // }
-                        // else
-                        {
-                            JsonUtility.FromJsonOverwrite(CardData, card);
-                        }
+                        JsonUtility.FromJsonOverwrite(CardData, card);
 
                         card.name = modName + "_" + CardName;
                         //type.GetMethod("Init", bindingFlags, null, new Type[] { }, null).Invoke(card, null);

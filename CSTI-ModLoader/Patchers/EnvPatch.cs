@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
+using UnityEngine;
 
 namespace ModLoader.Patchers;
 
@@ -31,6 +32,9 @@ public static class EnvPatch
             if (_FromEnv.ParentEnvs is { Count: > 0 })
                 __instance.ParentEnvs.AddRange(_FromEnv.ParentEnvs);
             __instance.ParentEnvs.Add(new ParentEnvironment(_FromEnv.EnvCard, _WithIndex));
+
+            __instance.GeneratedIntKey = new EnvDictKey();
+            __instance.GeneratedIntKey.Generate(__instance.EnvCard, __instance.ParentEnvs);
         }
     }
 }
