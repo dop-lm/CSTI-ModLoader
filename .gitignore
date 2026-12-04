@@ -363,3 +363,7 @@ MigrationBackup/
 FodyWeavers.xsd
 
 .MelonLoader057
+# 发布产物（不随源码提交）
+Release-*/
+ModLoader-*.zip
+ModLoader-CSFF-*.zip

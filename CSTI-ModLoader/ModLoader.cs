@@ -61,7 +61,7 @@ public class ModPack
 [SuppressMessage("ReSharper", "InconsistentNaming")]
 public class ModLoader : BaseUnityPlugin
 {
-    public const string ModVersion = "1.1.7";
+    public const string ModVersion = "1.1.8";
 
     public static readonly Dictionary<string, Dictionary<string, string>> AllLuaFiles = new();
     public static event Action<string>? OnLoadMod;
@@ -245,8 +245,8 @@ public class ModLoader : BaseUnityPlugin
                 1080 * (1 - 0.12f) - 1080 * 0.55f * 0.5f);
         MainUIBackPanelRT.gameObject.SetActive(false);
 
-        this.StartCoroutineEx(PostSpriteLoad.CompressOnLate(), out var controller);
-        PostSpriteLoad.Controller = controller;
+        // Unity 协程在本宿主上 Awake 后不再恢复，改由 GameLoad.Update 后缀手动泵。
+        PostSpriteLoad.ArmPump(PostSpriteLoad.CompressOnLate());
         Config.Bind("是否将加载的纹理设置为只读", "SetTexture2ReadOnly", false,
             "将加载的纹理设置为只读可以减少内存使用但是之后不能再读取纹理");
         TexCompatibilityMode = Config.Bind("兼容性设置", "TexCompatibilityMode", false,
@@ -275,18 +275,33 @@ public class ModLoader : BaseUnityPlugin
 
         try
         {
-            // var UniqueIDScriptableClearDictPrefixMethod =
-            //     new HarmonyMethod(typeof(ModLoader).GetMethod("UniqueIDScriptableClearDictPrefix"));
-            var UniqueIDScriptableClearDictPrefixMethod =
-                new HarmonyMethod(typeof(ModLoader), nameof(UniqueIDScriptableClearDictPrefix));
-            // harmony.Patch(typeof(UniqueIDScriptable).GetMethod("ClearDict", bindingFlags),
-            //     prefix: UniqueIDScriptableClearDictPrefixMethod);
-            HarmonyInstance.Patch(AccessTools.Method(typeof(UniqueIDScriptable), "ClearDict"),
-                UniqueIDScriptableClearDictPrefixMethod);
+            // 挂点后移：原挂点是 UniqueIDScriptable.ClearDict 前缀，此时游戏自己的
+            // GameLoad.AwakeWithLoadingScreen 里 DataBase.AllData[i].Init() 循环还没跑，
+            // UniqueIDScriptable.AllUniqueObjects 全空。现改挂 SortUniqueObjectList 前缀：
+            // 该调用紧随 Init 循环之后、且尚未分配 UniqueIDIndex，既能保证模组对象参与
+            // 排序与索引分配，又能让装载期间游戏的注册表已就绪。
+            // 注意这里必须用 prefix 而不是 postfix：postfix 时 UniqueIDIndex 已分配完，
+            // 后加的模组对象拿不到索引。
+            var sortUniqueObjectListPrefixMethod =
+                new HarmonyMethod(typeof(ModLoader), nameof(SortUniqueObjectListPrefix));
+            HarmonyInstance.Patch(AccessTools.Method(typeof(UniqueIDScriptable), "SortUniqueObjectList"),
+                sortUniqueObjectListPrefixMethod);
         }
         catch (Exception ex)
         {
-            Debug.LogWarningFormat("{0} {1}", "UniqueIDScriptableClearDictPrefix", ex);
+            Debug.LogWarningFormat("{0} {1}", nameof(SortUniqueObjectListPrefix), ex);
+        }
+
+        try
+        {
+            var GameLoadUpdatePostfixMethod =
+                new HarmonyMethod(typeof(ModLoader), nameof(GameLoadUpdatePostfix));
+            HarmonyInstance.Patch(AccessTools.Method(typeof(GameLoad), "Update"),
+                postfix: GameLoadUpdatePostfixMethod);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarningFormat("{0} {1}", "GameLoadUpdatePostfix", ex);
         }
 
         try
@@ -387,6 +402,48 @@ public class ModLoader : BaseUnityPlugin
             ProcessingScriptableObjectPack.obj == null ? "null" : ProcessingScriptableObjectPack.obj.name, error_info));
     }
 
+    /// <summary>
+    ///     注册阶段的重复键计数。游戏自己会运行时生成大批同名对象（如每张义务蓝图一个 "Pay duty costs"），
+    ///     逐条打日志只会淹没有用信息，所以按 "字典|键" 累计，最后一次性汇总输出。
+    /// </summary>
+    private static readonly Dictionary<string, int> DuplicateKeyCounts = new();
+
+    /// <summary>空名（name 尚未赋值）对象的类型分布，仅用于说明这条汇总是什么东西。</summary>
+    private static readonly Dictionary<string, int> EmptyNameTypeCounts = new();
+
+    private static void CountDuplicateKey(string dict_name, string key, UnityEngine.Object obj = null)
+    {
+        var id = dict_name + "|" + (key ?? "null");
+        DuplicateKeyCounts.TryGetValue(id, out var count);
+        DuplicateKeyCounts[id] = count + 1;
+
+        if (string.IsNullOrEmpty(key) && obj != null && dict_name == "AllScriptableObjectDict")
+        {
+            var type_name = obj.GetType().Name;
+            EmptyNameTypeCounts.TryGetValue(type_name, out var type_count);
+            EmptyNameTypeCounts[type_name] = type_count + 1;
+        }
+    }
+
+    private static void FlushDuplicateKeyReport()
+    {
+        foreach (var pair in DuplicateKeyCounts.OrderByDescending(pair => pair.Value))
+        {
+            var idx = pair.Key.IndexOf('|');
+            var dict_name = pair.Key.Substring(0, idx);
+            var key = pair.Key.Substring(idx + 1);
+            var line = $"{dict_name} Same Key was Add '{key}' ×{pair.Value}";
+            if (dict_name == "AllScriptableObjectDict" && key.Length == 0 && EmptyNameTypeCounts.Count > 0)
+                line += "  [空名对象类型: " + string.Join(", ",
+                    EmptyNameTypeCounts.OrderByDescending(type_pair => type_pair.Value).Take(8)
+                        .Select(type_pair => $"{type_pair.Key}×{type_pair.Value}")) + "]";
+            Debug.LogWarning(line);
+        }
+
+        DuplicateKeyCounts.Clear();
+        EmptyNameTypeCounts.Clear();
+    }
+
     private static void LoadGameResource()
     {
         try
@@ -414,8 +471,7 @@ public class ModLoader : BaseUnityPlugin
                     if (!AllScriptableObjectDict.ContainsKey(scriptable.UniqueID))
                         AllScriptableObjectDict.Add(scriptable.UniqueID, scriptable);
                     else
-                        Debug.LogWarning("AllScriptableObjectDict Same Key was Add " +
-                                         scriptable.name);
+                        CountDuplicateKey("AllScriptableObjectDict", scriptable.name, scriptable);
                 }
                 else
                 {
@@ -425,47 +481,40 @@ public class ModLoader : BaseUnityPlugin
                             AllScriptableObjectDict.Add(ele.name, scriptableObject);
                     }
                     else
-                        Debug.LogWarning("AllScriptableObjectDict Same Key was Add " +
-                                         (ele as UniqueIDScriptable)?.name);
+                        CountDuplicateKey("AllScriptableObjectDict", ele.name, ele);
                 }
 
-                if (ele is not UniqueIDScriptable)
+                if (ele is not UniqueIDScriptable && ele is ScriptableObject noGuidScriptable)
                 {
-                    if (!AllScriptableObjectWithoutGuidTypeDict.ContainsKey(ele.GetType()))
+                    if (!AllScriptableObjectWithoutGuidTypeDict.TryGetValue(ele.GetType(), out var type_dict))
                     {
-                        AllScriptableObjectWithoutGuidTypeDict.Add(ele.GetType(),
-                            new Dictionary<string, ScriptableObject>());
-                        if (AllScriptableObjectWithoutGuidTypeDict.TryGetValue(ele.GetType(), out var type_dict)
-                            && ele is ScriptableObject scriptableObject)
-                            type_dict.Add(ele.name, scriptableObject);
+                        type_dict = new Dictionary<string, ScriptableObject>();
+                        AllScriptableObjectWithoutGuidTypeDict.Add(ele.GetType(), type_dict);
                     }
+
+                    if (!type_dict.ContainsKey(ele.name))
+                        type_dict.Add(ele.name, noGuidScriptable);
                     else
-                    {
-                        if (AllScriptableObjectWithoutGuidTypeDict.TryGetValue(ele.GetType(), out var type_dict)
-                            && ele is ScriptableObject scriptableObject)
-                            type_dict.Add(ele.name, scriptableObject);
-                    }
+                        CountDuplicateKey("AllScriptableObjectWithoutGuidTypeDict", ele.name);
                 }
 
                 if (ele is UniqueIDScriptable idScriptable)
                 {
-                    if (!AllGUIDTypeDict.ContainsKey(idScriptable.GetType()))
+                    if (!AllGUIDTypeDict.TryGetValue(idScriptable.GetType(), out var guid_type_dict))
                     {
-                        AllGUIDTypeDict.Add(idScriptable.GetType(), new Dictionary<string, UniqueIDScriptable>());
-                        if (AllGUIDTypeDict.TryGetValue(idScriptable.GetType(), out var type_dict))
-                            type_dict.Add(idScriptable.name, idScriptable);
+                        guid_type_dict = new Dictionary<string, UniqueIDScriptable>();
+                        AllGUIDTypeDict.Add(idScriptable.GetType(), guid_type_dict);
                     }
+
+                    if (!guid_type_dict.ContainsKey(idScriptable.name))
+                        guid_type_dict.Add(idScriptable.name, idScriptable);
                     else
-                    {
-                        if (AllGUIDTypeDict.TryGetValue(idScriptable.GetType(), out var type_dict))
-                            type_dict.Add(idScriptable.name, idScriptable);
-                    }
+                        CountDuplicateKey("AllGUIDTypeDict", idScriptable.name);
 
                     if (!AllGUIDDict.ContainsKey(idScriptable.UniqueID))
                         AllGUIDDict.Add(idScriptable.UniqueID, idScriptable);
                     else
-                        Debug.LogWarning("AllGUIDDict Same Key was Add " +
-                                         idScriptable.UniqueID);
+                        CountDuplicateKey("AllGUIDDict", idScriptable.UniqueID);
                 }
             }
             catch (Exception ex)
@@ -500,6 +549,8 @@ public class ModLoader : BaseUnityPlugin
             }
             else
                 Debug.Log("WeatherSpecialEffectDict Same Key was Add " + ele.name);
+
+        FlushDuplicateKeyReport();
     }
 
     [Obsolete("暂时移除")]
@@ -652,7 +703,7 @@ public class ModLoader : BaseUnityPlugin
                         //     t2d.Apply();
                         // }
 
-                        if (!TexCompatibilityMode.Value) t2d.ToCompress();
+                        if (!TexCompatibilityMode.Value) t2d.ToCompress(); // ToCompress 内部已按 4 的倍数过滤
 
                         var sprite = Sprite.Create(t2d, new Rect(0, 0, t2d.width, t2d.height),
                             Vector2.zero);
@@ -1763,13 +1814,37 @@ public class ModLoader : BaseUnityPlugin
 
     private static readonly SimpleOnce _once = new();
 
-    public static void UniqueIDScriptableClearDictPrefix()
+    /// <summary>
+    ///     GameLoad.Update 后缀：每帧手动推进 PostSpriteLoad 的加载协程。
+    /// </summary>
+    public static void GameLoadUpdatePostfix()
+    {
+        PostSpriteLoad.Pump();
+    }
+
+    /// <summary>
+    ///     游戏自身 Init 循环处理完的 AllData 条目数。挂在 SortUniqueObjectList 前缀时，
+    ///     调用前 AllData[0..GameAllDataCount) 已经被游戏 Init 过（也完成了 NPCPerkGroup
+    ///     登记与蓝图 Duty 生成），其后新增的都是模组对象，需要在这里补做同样的处理。
+    /// </summary>
+    private static int GameAllDataCount;
+
+    public static void SortUniqueObjectListPrefix()
     {
         if (!_once.DoOnce()) return;
 
         try
         {
-            Debug.LogWarning("UniqueIDScriptableClearDictPrefix Begin");
+            Debug.LogWarning("SortUniqueObjectListPrefix Begin");
+            try
+            {
+                GameAllDataCount = GameLoad.Instance?.DataBase?.AllData?.Count ?? 0;
+            }
+            catch (Exception ex)
+            {
+                GameAllDataCount = 0;
+                Debug.LogWarning("SortUniqueObjectListPrefix read AllData count " + ex.Message);
+            }
             // if (HasEncounterType)
             // {
             //     TestCardAdd.AddTestCard();
@@ -1808,6 +1883,8 @@ public class ModLoader : BaseUnityPlugin
 
             //AddPlayerCharacter(__instance);
 
+            InitObjectsAddedAfterGameLoop();
+
             stopwatch.Stop();
             Debug.Log("ModLoader Time taken: " + stopwatch.Elapsed);
             _once.SetDone();
@@ -1821,6 +1898,74 @@ public class ModLoader : BaseUnityPlugin
         finally
         {
             PostSpriteLoad.CanEnd = true;
+        }
+    }
+
+    /// <summary>
+    ///     挂点后移后，模组对象是在游戏自己的 AllData Init 循环之后才追加进来的，
+    ///     所以要把循环里对它们该做的两件事补上：Init() 注册（拿 UniqueIDIndex 的前提）
+    ///     以及 NPCPerkGroup 登记、蓝图 CardData 的 GeneratedBpDuty 生成。
+    ///     处理完紧接着游戏的 SortUniqueObjectList 才会执行，索引分配与原来一致。
+    /// </summary>
+    private static void InitObjectsAddedAfterGameLoop()
+    {
+        var registered = 0;
+        var failed = 0;
+        try
+        {
+            var allData = GameLoad.Instance?.DataBase?.AllData;
+            if (allData == null)
+            {
+                Debug.LogWarning("InitObjectsAddedAfterGameLoop: DataBase.AllData unavailable");
+                return;
+            }
+
+            Debug.LogWarningFormat("InitObjectsAddedAfterGameLoop: game processed {0}, total {1}",
+                GameAllDataCount, allData.Count);
+
+            for (var i = GameAllDataCount; i < allData.Count; i++)
+            {
+                var obj = allData[i];
+                if (obj == null) continue;
+
+                try
+                {
+                    // 顺序与游戏循环一致：先 Init，再做类型分支（CardData.Init 会清 GeneratedBpDuty）
+                    obj.Init();
+
+                    if (obj is NPCPerkGroup npcPerkGroup)
+                    {
+                        if (!GameLoad.Instance.AllNPCPerkGroups.Contains(npcPerkGroup))
+                            GameLoad.Instance.AllNPCPerkGroups.Add(npcPerkGroup);
+                    }
+                    else if (obj is CardData cardData &&
+                             (cardData.CardType == CardTypes.Blueprint ||
+                              cardData.CardType == CardTypes.EnvImprovement) &&
+                             cardData.BpCanBeDoneByDuty && cardData.BpDutySetup != null)
+                    {
+                        cardData.BpDutySetup.BpCard = cardData;
+                        cardData.GeneratedBpDuty = cardData.BpDutySetup.GenerateDutyWithSequence(
+                            GameLoad.Instance.GeneratedDuties.CompleteBlueprintDuty);
+                        cardData.GeneratedBpDuty.Init();
+                    }
+
+                    registered++;
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Debug.LogWarningFormat("InitObjectsAddedAfterGameLoop {0} {1}", obj.name, ex.Message);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning("InitObjectsAddedAfterGameLoop " + ex);
+        }
+        finally
+        {
+            Debug.LogWarningFormat("InitObjectsAddedAfterGameLoop done: registered {0}, failed {1}",
+                registered, failed);
         }
     }
 

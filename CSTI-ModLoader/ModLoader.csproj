@@ -1,5 +1,19 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <!-- 游戏安装目录：默认本机路径，可用 /p:CsffGameDir=... 或环境变量 CSFF_GAMEDIR 覆盖 -->
+    <PropertyGroup>
+        <CsffGameDir Condition="'$(CsffGameDir)' == ''">F:\steam\steamapps\common\Card Survival Fantasy Forest</CsffGameDir>
+        <CsffDataDir>$(CsffGameDir)\Card Survival - Fantasy Forest_Data</CsffDataDir>
+        <CsffManagedDir>$(CsffDataDir)\Managed</CsffManagedDir>
+        <CsffCoreDir>$(CsffGameDir)\BepInEx\core</CsffCoreDir>
+        <!-- 由游戏 Assembly-CSharp.dll 自动公有化生成的程序集（构建时生成，勿手工修改） -->
+        <CsffPublicizedAsm>$(MSBuildProjectDirectory)\lib\Assembly-CSharp-publicized.dll</CsffPublicizedAsm>
+        <CsffPublicizedDir>$(MSBuildProjectDirectory)\lib\</CsffPublicizedDir>
+        <CsffPublicizerTaskDir Condition="'$(MSBuildRuntimeType)' == 'Core'">netstandard2.1</CsffPublicizerTaskDir>
+        <CsffPublicizerTaskDir Condition="'$(MSBuildRuntimeType)' != 'Core'">net472</CsffPublicizerTaskDir>
+        <CsffPublicizerTaskAssembly>$(MSBuildProjectDirectory)\..\packages\BepInEx.AssemblyPublicizer.MSBuild.0.5.0-beta.1\lib\$(CsffPublicizerTaskDir)\BepInEx.AssemblyPublicizer.MSBuild.dll</CsffPublicizerTaskAssembly>
+    </PropertyGroup>
+    <UsingTask TaskName="PublicizeTask" AssemblyFile="$(CsffPublicizerTaskAssembly)"/>
     <Import Project="..\packages\ILMerge.Fody.1.24.0\build\ILMerge.Fody.props" Condition="Exists('..\packages\ILMerge.Fody.1.24.0\build\ILMerge.Fody.props')"/>
     <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')"/>
     <Target Name="CopyOutputFiles" AfterTargets="Build">
@@ -8,7 +22,7 @@
             <OutputFiles Include="$(OutputPath)LitJSON.dll;$(OutputPath)ModLoader.dll"/>
         </ItemGroup>
         <!--        <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(OutputPath1)" />-->
-        <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(OutputPath2)"/>
+        <Copy SourceFiles="@(OutputFiles)" DestinationFolder="$(OutputPath2)" Condition="'$(OutputPath2)' != ''"/>
     </Target>
     <PropertyGroup>
         <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
@@ -29,11 +43,11 @@
         <DebugSymbols>true</DebugSymbols>
         <DebugType>full</DebugType>
         <Optimize>false</Optimize>
-        <OutputPath>bin\Debug\</OutputPath>
+        <OutputPath>F:\steam\steamapps\common\Card Survival Fantasy Forest\BepInEx\plugins\ModLoader</OutputPath>
         <DefineConstants>DEBUG;TRACE</DefineConstants>
         <ErrorReport>prompt</ErrorReport>
         <WarningLevel>4</WarningLevel>
-        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     </PropertyGroup>
     <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
         <DebugType>embedded</DebugType>
@@ -44,7 +58,7 @@
         <WarningLevel>4</WarningLevel>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <!--        <OutputPath1>..\..\my-cstimods\ModLoader</OutputPath1>-->
-        <OutputPath2>D:\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\BepInEx\plugins\ModLoader</OutputPath2>
+        <OutputPath2>$(CsffGameDir)\BepInEx\plugins\ModLoader</OutputPath2>
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="Compatible\CompatibleCheck.cs"/>
@@ -79,7 +93,7 @@
     </ItemGroup>
     <ItemGroup>
         <Reference Include="0Harmony">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\BepInEx\core\0Harmony.dll</HintPath>
+            <HintPath>$(CsffGameDir)\BepInEx\core\0Harmony.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="AsmResolver, Version=6.0.0.0, Culture=neutral, processorArchitecture=MSIL">
@@ -99,10 +113,11 @@
             <Private>False</Private>
         </Reference>
         <Reference Include="Assembly-CSharp">
-          <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Assembly-CSharp-publicized.dll</HintPath>
+          <HintPath>$(CsffPublicizedAsm)</HintPath>
+          <Private>False</Private>
         </Reference>
         <Reference Include="BepInEx">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\BepInEx\core\BepInEx.dll</HintPath>
+            <HintPath>$(CsffGameDir)\BepInEx\core\BepInEx.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="BepInEx.AssemblyPublicizer, Version=0.5.0.0, Culture=neutral, processorArchitecture=MSIL">
@@ -114,7 +129,7 @@
             <Private>False</Private>
         </Reference>
         <Reference Include="BepInEx.Harmony">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\BepInEx\core\BepInEx.Harmony.dll</HintPath>
+            <HintPath>$(CsffGameDir)\BepInEx\core\BepInEx.Harmony.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <!--        <Reference Include="CSTI-ChatTreeLoader">-->
@@ -162,11 +177,11 @@
             <Private>False</Private>
         </Reference>
         <Reference Include="MonoMod.RuntimeDetour">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath>
+            <HintPath>$(CsffGameDir)\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="MonoMod.Utils">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\BepInEx\core\MonoMod.Utils.dll</HintPath>
+            <HintPath>$(CsffGameDir)\BepInEx\core\MonoMod.Utils.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="mscorlib"/>
@@ -292,55 +307,55 @@
             <HintPath>..\packages\System.Xml.ReaderWriter.4.3.0\lib\net46\System.Xml.ReaderWriter.dll</HintPath>
         </Reference>
         <Reference Include="Unity.TextMeshPro">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\Unity.TextMeshPro.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\Unity.TextMeshPro.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.AssetBundleModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.AudioModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.AudioModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.AudioModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.CoreModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.ImageConversionModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.IMGUIModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.InputLegacyModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.JSONSerializeModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.JSONSerializeModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.JSONSerializeModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.SpriteMaskModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.SpriteMaskModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.SpriteMaskModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.UI">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.UI.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.UI.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.UIElementsModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.UIElementsModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.UIElementsModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
         <Reference Include="UnityEngine.UIModule">
-            <HintPath>..\..\..\..\SteamLibrary\steamapps\common\Card Survival Fantasy Forest\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+            <HintPath>$(CsffGameDir)\Card Survival - Fantasy Forest_Data\Managed\UnityEngine.UIModule.dll</HintPath>
             <Private>False</Private>
         </Reference>
     </ItemGroup>
@@ -371,4 +386,28 @@
         <Error Condition="!Exists('..\packages\NETStandard.Library.2.0.3\build\netstandard2.0\NETStandard.Library.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\NETStandard.Library.2.0.3\build\netstandard2.0\NETStandard.Library.targets'))"/>
     </Target>
     <Import Project="..\packages\NETStandard.Library.2.0.3\build\netstandard2.0\NETStandard.Library.targets" Condition="Exists('..\packages\NETStandard.Library.2.0.3\build\netstandard2.0\NETStandard.Library.targets')"/>
+    <!-- ===== 游戏程序集准备：校验目录 + 自动公有化 Assembly-CSharp ===== -->
+    <Target Name="CsffCheckGameDir" BeforeTargets="PrepareForBuild">
+        <Error Condition="!Exists('$(CsffManagedDir)\Assembly-CSharp.dll')"
+               Text="找不到游戏程序集：$(CsffManagedDir)\Assembly-CSharp.dll。请用 /p:CsffGameDir=&quot;游戏安装目录&quot; 或环境变量 CSFF_GAMEDIR 指定 Card Survival Fantasy Forest 的路径（当前 CsffGameDir=$(CsffGameDir)）。"/>
+    </Target>
+    <Target Name="CsffPublicizeGameAssembly" BeforeTargets="ResolveAssemblyReferences" DependsOnTargets="CsffCheckGameDir"
+            Inputs="$(CsffManagedDir)\Assembly-CSharp.dll" Outputs="$(CsffPublicizedAsm)">
+        <MakeDir Directories="$(CsffPublicizedDir)"/>
+        <ItemGroup>
+            <_CsffPublicizeSource Include="$(CsffManagedDir)\Assembly-CSharp.dll" Publicize="true"/>
+            <_CsffPublicizePackageStub Include="$(MSBuildProjectName)"/>
+        </ItemGroup>
+        <PublicizeTask IntermediateOutputPath="$(IntermediateOutputPath)"
+                       GeneratedIgnoresAccessChecksToFile="$(IntermediateOutputPath)CsffIgnoresAccessChecksTo.cs"
+                       ReferencePath="@(_CsffPublicizeSource)"
+                       PackageReference="@(_CsffPublicizePackageStub)"
+                       Publicize="@(_CsffPublicizeSource)">
+            <Output TaskParameter="PublicizedReferences" ItemName="_CsffPublicizedOutput"/>
+        </PublicizeTask>
+        <Copy SourceFiles="$(IntermediateOutputPath)publicized\Assembly-CSharp.dll"
+              DestinationFiles="$(CsffPublicizedAsm)"
+              SkipUnchangedFiles="true"
+              Condition="Exists('$(IntermediateOutputPath)publicized\Assembly-CSharp.dll')"/>
+    </Target>
 </Project>

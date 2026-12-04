@@ -174,7 +174,6 @@ public static class DoWarpperLoader
             {
                 ProcessingScriptableObjectPack = WaitForWarpperEditorGuidDict[key];
                 WaitForWarpperEditorGuidDict.Remove(key);
-                Debug.Log($"Wrap GuidObject:{ProcessingScriptableObjectPack.CardPath}.{ProcessingScriptableObjectPack.CardDirOrGuid}<{ProcessingScriptableObjectPack.CardPath}>");
 
                 var json = ProcessingScriptableObjectPack.CardData;
                 if (json == null) continue;
