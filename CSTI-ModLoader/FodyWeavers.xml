@@ -1,7 +1,12 @@
 ﻿<Weavers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="FodyWeavers.xsd">
   <ILMerge>
     <ExcludeAssemblies>(CSTI\-ChatTreeLoader|DotNetZip|LitJSON|CSTI_LuaActionSupport).*</ExcludeAssemblies>
-    <IncludeAssemblies>(NAudio|Pfim|JeremyAnsel|NVorbis|CompilerServices|System|LZ4).*</IncludeAssemblies>
+    <!-- NVorbis 不再合并：它依赖 System.Memory 4.0.1.1 / System.ValueTuple，
+         而这两个程序集既未随包发布、版本也与工程引用（4.0.1.2）不一致。
+         合并进主程序集会让 Assembly.GetTypes() 抛 ReflectionTypeLoadException。
+         工程里仍保留 NVorbis 引用以编译 GetAudioClipFromOgg；运行期只有真正
+         加载 .ogg 时才会去寻找 NVorbis.dll。 -->
+    <IncludeAssemblies>(NAudio|Pfim|JeremyAnsel|CompilerServices|System|LZ4).*</IncludeAssemblies>
     <NamespacePrefix>
       MLM
     </NamespacePrefix>

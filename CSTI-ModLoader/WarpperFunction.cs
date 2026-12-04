@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using LitJson;
 using ModLoader.ExportUtil;
 using ModLoader.LoaderUtil;
@@ -119,6 +120,22 @@ public class WarpperFunction
         }
     }
 
+    private static readonly HashSet<Type> FieldMissingReportedTypes = new();
+
+    /// <summary>
+    ///     字段查询守卫：字段不存在（旧版本 Mod 的废弃字段）时记一条可读日志并返回 true，
+    ///     调用方据此 continue，避免 NRE 打断整个对象的 Warp 流程。
+    ///     同一类型只报一次：一个导出包往往有成百上千张卡共用同一批废弃键，逐条刷屏没有信息量。
+    /// </summary>
+    private static bool SkipIfFieldMissing(FieldInfo field, Type obj_type, string field_name)
+    {
+        if (field != null) return false;
+        if (FieldMissingReportedTypes.Add(obj_type))
+            LogErrorWithModInfo(
+                $"CommonWarpper 字段不存在 {obj_type.Name}.{field_name}，已跳过（旧版/废弃字段？同类不再提示）");
+        return true;
+    }
+
     public static void JsonCommonWarpper(Object obj, JsonData json)
     {
         JsonCommonWarpper(obj, new JsonKVProvider(json));
@@ -157,6 +174,7 @@ public class WarpperFunction
                         var field_name = key.Substring(0, key.Length - 8);
                         var (field, _, _) = obj_type.FieldFromCache(field_name, getter_use: false,
                             setter_use: false);
+                        if (SkipIfFieldMissing(field, obj_type, field_name)) continue;
                         var field_type = field.FieldType;
 
                         var fieldWarpData = json[field_name + "WarpData"];
@@ -215,6 +233,7 @@ public class WarpperFunction
                     {
                         var field_name = key.Substring(0, key.Length - 8);
                         var (field, getter, setter) = obj_type.FieldFromCache(field_name);
+                        if (SkipIfFieldMissing(field, obj_type, field_name)) continue;
                         var field_type = field.FieldType;
 
                         var fieldWarpData = json[field_name + "WarpData"];
@@ -300,6 +319,7 @@ public class WarpperFunction
                     {
                         var field_name = key.Substring(0, key.Length - 8);
                         var (field, getter, setter) = obj_type.FieldFromCache(field_name);
+                        if (SkipIfFieldMissing(field, obj_type, field_name)) continue;
                         var field_type = field.FieldType;
 
                         var fieldWarpData = json[field_name + "WarpData"];
@@ -394,6 +414,7 @@ public class WarpperFunction
                     {
                         var field_name = key;
                         var (field, getter, setter) = obj_type.FieldFromCache(field_name);
+                        if (SkipIfFieldMissing(field, obj_type, field_name)) continue;
                         if (field.FieldType.IsSubclassOf(typeof(UnityEngine.Object)))
                             continue;
                         var sub_obj = getter(obj);
@@ -404,6 +425,7 @@ public class WarpperFunction
                     {
                         var field_name = key;
                         var (field, getter, setter) = obj_type.FieldFromCache(field_name);
+                        if (SkipIfFieldMissing(field, obj_type, field_name)) continue;
 
                         for (var i = 0; i < keyData.Count; i++)
                         {

@@ -1,0 +1,2 @@
+# 构建时由游戏 Assembly-CSharp.dll 自动公有化生成的程序集（见 ModLoader.csproj 中 CsffPublicizeGameAssembly 目标）
+lib/
